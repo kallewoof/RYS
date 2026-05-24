@@ -17,6 +17,34 @@ except ImportError:  # pragma: no cover - unavailable in older transformers vers
     AutoModelForImageTextToText = None  # type: ignore[assignment]
 
 
+QUANTIZATION_CHOICES = ("none", "8bit", "4bit")
+
+
+def _build_bnb_quantization_config(mode: str, compute_dtype: torch.dtype) -> Any:
+    """
+    Build a `BitsAndBytesConfig` for 8-bit or 4-bit loading.
+
+    Imported lazily so `bitsandbytes` only needs to be installed when actually used.
+    """
+    try:
+        from transformers import BitsAndBytesConfig
+    except ImportError as exc:  # pragma: no cover - exercised when bnb missing
+        raise RuntimeError(
+            "Quantized loading requires bitsandbytes. Install with `uv pip install bitsandbytes`."
+        ) from exc
+
+    if mode == "8bit":
+        return BitsAndBytesConfig(load_in_8bit=True)
+    if mode == "4bit":
+        return BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_compute_dtype=compute_dtype,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_use_double_quant=True,
+        )
+    raise ValueError(f"Unsupported quantization mode: {mode!r}. Expected one of {QUANTIZATION_CHOICES}.")
+
+
 def get_text_layer_owner(model: Any) -> tuple[Any, str, str]:
     """
     Locate the module that owns the text decoder layer ModuleList.
@@ -190,9 +218,14 @@ def load_model_and_tokenizer(
     max_memory: dict[str, Any] | None = None,
     cpu_offload: bool = False,
     offload_folder: str | None = None,
+    quantization: str | None = None,
 ) -> tuple[Any, Any, dict[str, Any]]:
     """
     Load tokenizer + model using architecture-aware loader selection.
+
+    When `quantization` is "8bit" or "4bit", a bitsandbytes config is attached.
+    `torch_dtype` is used as the bnb compute dtype for the 4-bit path and as the
+    dtype for non-quantized modules (norms, embeddings) in both bnb paths.
 
     Returns:
         (tokenizer, model, metadata)
@@ -228,6 +261,8 @@ def load_model_and_tokenizer(
         load_kwargs["offload_state_dict"] = True
         if offload_folder:
             load_kwargs["offload_folder"] = offload_folder
+    if quantization and quantization != "none":
+        load_kwargs["quantization_config"] = _build_bnb_quantization_config(quantization, torch_dtype)
 
     model = model_cls.from_pretrained(model_path, **load_kwargs)
     model.eval()
@@ -243,6 +278,7 @@ def load_model_and_tokenizer(
         "num_layers": num_layers,
         "device_map_arg": device_map,
         "hf_device_map": getattr(model, "hf_device_map", None),
+        "quantization": quantization if quantization and quantization != "none" else None,
     }
     return tokenizer, model, metadata
 

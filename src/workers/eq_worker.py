@@ -45,6 +45,7 @@ from src.core.layer_config import (
 )
 from src.workers.batch_control import adaptive_batch_execute
 from src.workers.model_utils import (
+    QUANTIZATION_CHOICES,
     is_moe_model,
     load_model_and_tokenizer,
     parse_device_map_arg,
@@ -509,6 +510,8 @@ def main():
                         help="Enable HF state-dict offload during loading (useful with device_map auto)")
     parser.add_argument("--offload-folder", type=str, default=None,
                         help="Optional folder for HF offload files when --cpu-offload is enabled")
+    parser.add_argument("--quantization", type=str, default="none", choices=list(QUANTIZATION_CHOICES),
+                        help="bitsandbytes quantization for loading: 'none', '8bit', or '4bit' (nf4 + double quant)")
     parser.add_argument("--worker-id", type=str, default=None,
                         help="Worker ID for logging")
     parser.add_argument("--skip-preflight", action="store_true",
@@ -589,6 +592,7 @@ def main():
     if resolved_max_memory is not None:
         print(f"Max memory: {resolved_max_memory}")
     print(f"CPU offload: {args.cpu_offload} (folder={args.offload_folder})")
+    print(f"Quantization: {args.quantization}")
 
     custom_mode = bool(args.layer_list or args.blocks or args.config_file)
 
@@ -621,6 +625,7 @@ def main():
         max_memory=resolved_max_memory,
         cpu_offload=args.cpu_offload,
         offload_folder=args.offload_folder,
+        quantization=args.quantization,
     )
     print(f"Loader: {load_meta['loader']} | architectures={load_meta['architectures']} | text_stack={load_meta['text_stack']}")
     print(f"Resolved HF device map: {load_meta.get('hf_device_map')}")

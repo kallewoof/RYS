@@ -198,6 +198,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--local-files-only", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--trust-remote-code", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--skip-worker-preflight", action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument(
+        "--quantization",
+        default="none",
+        choices=["none", "8bit", "4bit"],
+        help="bitsandbytes quantization for spawned workers: 'none', '8bit', or '4bit'",
+    )
 
     parser.add_argument("--python-bin", default=sys.executable)
     parser.add_argument("--dry-run", action="store_true", help="Prepare/print beam steps without worker eval.")
@@ -816,6 +822,7 @@ def build_math_worker_cmd(
         cmd.append("--trust-remote-code")
     else:
         cmd.append("--no-trust-remote-code")
+    cmd.extend(["--quantization", args.quantization])
     return cmd
 
 
@@ -871,6 +878,7 @@ def build_eq_worker_cmd(
         cmd.append("--trust-remote-code")
     else:
         cmd.append("--no-trust-remote-code")
+    cmd.extend(["--quantization", args.quantization])
     return cmd
 
 
